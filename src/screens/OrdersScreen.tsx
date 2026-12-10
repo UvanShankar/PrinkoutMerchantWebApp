@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useMerchant } from '../context/MerchantContext';
+import { downloadOrderOrAssetFile, normalizeOrderStatus, resolveFilePreviewUrl } from '../services/api';
 import {
   Search,
   Calendar,
@@ -40,8 +41,7 @@ export const OrdersScreen: React.FC = () => {
       ? new Date(o.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })
       : 'Today';
 
-    const rawStatus = (o.status || 'received').toLowerCase();
-    const normalizedStatus = (rawStatus === 'pending') ? 'received' : rawStatus;
+    const normalizedStatus = normalizeOrderStatus(o.status);
 
     return {
       orderId: o.orderId,
@@ -193,18 +193,7 @@ export const OrdersScreen: React.FC = () => {
   };
 
   const handleDownloadFile = (fileUrl?: string, fileName?: string) => {
-    if (!fileUrl) {
-      alert('File download URL is not available for this document.');
-      return;
-    }
-    const link = document.createElement('a');
-    link.href = fileUrl;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    link.download = fileName || 'document.pdf';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    void downloadOrderOrAssetFile(fileUrl, fileName);
   };
 
   return (
@@ -775,15 +764,13 @@ export const OrdersScreen: React.FC = () => {
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                       <a
-                        href={f.fileUrl || '#'}
+                        href={f.fileUrl ? resolveFilePreviewUrl(f.fileUrl, { download: true, filename: f.fileName }) : '#'}
                         target="_blank"
                         rel="noopener noreferrer"
                         download={f.fileName}
                         onClick={e => {
-                          if (!f.fileUrl) {
-                            e.preventDefault();
-                            alert('No download URL available for this file.');
-                          }
+                          e.preventDefault();
+                          handleDownloadFile(f.fileUrl, f.fileName);
                         }}
                         style={{
                           fontSize: 12,

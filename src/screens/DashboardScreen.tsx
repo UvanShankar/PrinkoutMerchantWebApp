@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useMerchant } from '../context/MerchantContext';
+import { normalizeOrderStatus } from '../services/api';
 import {
   ShoppingBag,
   Layers,
@@ -72,50 +73,31 @@ export const DashboardScreen: React.FC = () => {
     ? analytics.today.revenue
     : todayOrders.reduce((sum, o) => sum + (o.totalPrice || o.orderDetails?.totalPrice || 0), 0);
 
-  const inPrintingCount = orders.filter(o => {
-    const s = (o.status || '').toLowerCase();
-    return s === 'printing' || s === 'in_progress';
-  }).length || (analytics?.today?.inPrinting ?? 0);
+  const inPrintingCount = orders.filter(o => normalizeOrderStatus(o.status) === 'printing').length || (analytics?.today?.inPrinting ?? 0);
 
-  const readyCount = orders.filter(o => {
-    const s = (o.status || '').toLowerCase();
-    return s === 'ready' || s === 'ready_for_pickup' || s === 'accepted';
-  }).length || (analytics?.today?.readyForPickup ?? 0);
+  const readyCount = orders.filter(o => normalizeOrderStatus(o.status) === 'ready').length || (analytics?.today?.readyForPickup ?? 0);
 
   // Dynamic Orders Overview pipeline counts filtered strictly by the selected timeline tab
   const timelineOrders = orders.filter(filterByTimeline);
 
   const receivedPipelineCount = orders.length > 0
-    ? timelineOrders.filter(o => {
-        const s = (o.status || '').toLowerCase();
-        return s === 'received' || s === 'pending' || s === 'placed' || s === 'paid';
-      }).length
+    ? timelineOrders.filter(o => normalizeOrderStatus(o.status) === 'received').length
     : (timelineTab === 'Today' ? 0 : (analytics?.pipeline?.received ?? 0));
 
   const printingPipelineCount = orders.length > 0
-    ? timelineOrders.filter(o => {
-        const s = (o.status || '').toLowerCase();
-        return s === 'printing' || s === 'in_progress';
-      }).length
+    ? timelineOrders.filter(o => normalizeOrderStatus(o.status) === 'printing').length
     : (timelineTab === 'Today' ? 0 : (analytics?.pipeline?.printing ?? 0));
 
   const readyPipelineCount = orders.length > 0
-    ? timelineOrders.filter(o => {
-        const s = (o.status || '').toLowerCase();
-        return s === 'ready' || s === 'ready_for_pickup' || s === 'accepted';
-      }).length
+    ? timelineOrders.filter(o => normalizeOrderStatus(o.status) === 'ready').length
     : (timelineTab === 'Today' ? 0 : (analytics?.pipeline?.ready ?? 0));
 
   const completedPipelineCount = orders.length > 0
-    ? timelineOrders.filter(o => {
-        const s = (o.status || '').toLowerCase();
-        return s === 'completed' || s === 'delivered';
-      }).length
+    ? timelineOrders.filter(o => normalizeOrderStatus(o.status) === 'completed').length
     : (timelineTab === 'Today' ? 0 : (analytics?.pipeline?.completed ?? 0));
 
   const displayOrders = (orders || []).slice(0, 5).map(o => {
-    const rawStatus = (o.status || 'received').toLowerCase();
-    const normalizedStatus = (rawStatus === 'pending') ? 'received' : rawStatus;
+    const normalizedStatus = normalizeOrderStatus(o.status);
     return {
       rawId: o.orderId,
       id: o.orderId.startsWith('#') ? o.orderId : `#${o.orderId.slice(0, 6)}`,

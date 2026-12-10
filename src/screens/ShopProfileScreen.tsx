@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useMerchant } from '../context/MerchantContext';
-import { merchantApi } from '../services/api';
+import { merchantApi, resolveFilePreviewUrl, downloadOrderOrAssetFile } from '../services/api';
 import {
   Edit2,
   Store,
@@ -50,13 +50,7 @@ interface PhotoItem {
   uploadedAt: string;
 }
 
-const resolveDocUrl = (url?: string) => {
-  if (!url) return '';
-  if (url.includes('.s3.') && url.includes('amazonaws.com')) {
-    return `http://localhost:5000/api/v1/files/document-preview?url=${encodeURIComponent(url)}`;
-  }
-  return url;
-};
+const resolveDocUrl = (url?: string) => resolveFilePreviewUrl(url);
 
 export const ShopProfileScreen: React.FC = () => {
   const {
@@ -783,17 +777,7 @@ export const ShopProfileScreen: React.FC = () => {
 
   // Download Asset helper
   const handleDownloadAsset = (url: string, filename: string) => {
-    const finalUrl = url.includes('.s3.') && url.includes('amazonaws.com')
-      ? `http://localhost:5000/api/v1/files/document-preview?url=${encodeURIComponent(url)}&download=1`
-      : url;
-    const a = document.createElement('a');
-    a.href = finalUrl;
-    a.download = filename || 'prinkout_verified_asset';
-    a.target = '_blank';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    showToast(`Downloading ${filename}...`);
+    void downloadOrderOrAssetFile(url, filename || 'prinkout_verified_asset', showToast);
   };
 
   // Tab Completeness & Detail-by-Detail Progress Tracking

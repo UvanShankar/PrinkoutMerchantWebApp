@@ -54,8 +54,8 @@ export const ReportsAnalyticsScreen: React.FC = () => {
   const totalOrders = filteredOrders.length;
   const totalRev = filteredOrders.reduce((sum, o) => sum + (Number(o.totalPrice) || Number(o.orderDetails?.totalPrice) || 0), 0);
   const completedCount = filteredOrders.filter(o => (o.status || '').toLowerCase() === 'completed').length;
-  const inQueueCount = filteredOrders.filter(o => ['printing', 'in_progress', 'ready', 'accepted'].includes((o.status || '').toLowerCase())).length;
-  const receivedCount = filteredOrders.filter(o => ['received', 'pending'].includes((o.status || '').toLowerCase())).length;
+  const inQueueCount = filteredOrders.filter(o => ['printing', 'in_progress', 'ready', 'ready_for_pickup'].includes((o.status || '').toLowerCase())).length;
+  const receivedCount = filteredOrders.filter(o => ['received', 'pending', 'accepted', 'placed', 'paid'].includes((o.status || '').toLowerCase())).length;
   const uniqueCustomers = Array.from(new Set(filteredOrders.map(o => o.customerPhone || o.userId).filter(Boolean)));
   const customersCount = uniqueCustomers.length;
   const avgOrderValue = totalOrders > 0 ? Math.round(totalRev / totalOrders) : 0;

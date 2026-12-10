@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useMerchant } from '../context/MerchantContext';
+import { downloadOrderOrAssetFile, normalizeOrderStatus, resolveFilePreviewUrl } from '../services/api';
 import {
   Search,
   Calendar,
@@ -47,9 +48,8 @@ export const PrintQueueScreen: React.FC = () => {
   const dateRangeDisplay = `${startOfMonth.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })} – ${endOfMonth.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}`;
 
   const renderStatusBadge = (status?: string) => {
-    switch ((status || '').toLowerCase()) {
+    switch (normalizeOrderStatus(status)) {
       case 'received':
-      case 'pending':
         return (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', borderRadius: 12, backgroundColor: '#EEF2FF', color: '#4F46E5', fontSize: 11, fontWeight: 700 }}>
             <Layers size={11} />
@@ -128,25 +128,25 @@ export const PrintQueueScreen: React.FC = () => {
   const sortByFifo = (a: any, b: any) => getOrderTimestamp(a) - getOrderTimestamp(b);
 
   const receivedItems: QueueItem[] = (orders || [])
-    .filter(o => o.status?.toLowerCase() === 'received' || o.status?.toLowerCase() === 'pending')
+    .filter(o => normalizeOrderStatus(o.status) === 'received')
     .sort(sortByFifo)
     .map(mapToQueue)
     .filter(matchesSearch);
 
   const printingItems: QueueItem[] = (orders || [])
-    .filter(o => o.status?.toLowerCase() === 'printing')
+    .filter(o => normalizeOrderStatus(o.status) === 'printing')
     .sort(sortByFifo)
     .map(o => ({ ...mapToQueue(o), progress: 50 }))
     .filter(matchesSearch);
 
   const readyItems: QueueItem[] = (orders || [])
-    .filter(o => o.status?.toLowerCase() === 'ready')
+    .filter(o => normalizeOrderStatus(o.status) === 'ready')
     .sort(sortByFifo)
     .map(mapToQueue)
     .filter(matchesSearch);
 
   const completedItems: QueueItem[] = (orders || [])
-    .filter(o => o.status?.toLowerCase() === 'completed')
+    .filter(o => normalizeOrderStatus(o.status) === 'completed')
     .sort(sortByFifo)
     .map(mapToQueue)
     .filter(matchesSearch);
@@ -1130,9 +1130,13 @@ export const PrintQueueScreen: React.FC = () => {
                     </div>
                     {f.fileUrl && (
                       <a
-                        href={f.fileUrl}
+                        href={resolveFilePreviewUrl(f.fileUrl, { download: true, filename: f.fileName })}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={e => {
+                          e.preventDefault();
+                          void downloadOrderOrAssetFile(f.fileUrl, f.fileName);
+                        }}
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',

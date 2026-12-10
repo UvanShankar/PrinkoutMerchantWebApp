@@ -1,9 +1,85 @@
 import axios from 'axios';
 import { isKnownServiceablePincode, resolveCityFromLocation } from '../utils/locationUtils';
 
-const API_BASE = (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_BASE_URL)
+export const API_BASE = (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_BASE_URL)
   ? `${(import.meta as any).env.VITE_API_BASE_URL}/api/v1`
   : 'http://localhost:5000/api/v1';
+
+/**
+ * Normalizes backend order statuses (including paid 'accepted' / 'placed') into UI pipeline stages.
+ */
+export function normalizeOrderStatus(status?: string): string {
+  const raw = (status || 'received').toLowerCase().trim();
+  if (raw === 'pending' || raw === 'accepted' || raw === 'placed' || raw === 'paid') return 'received';
+  if (raw === 'in_progress') return 'printing';
+  if (raw === 'ready_for_pickup') return 'ready';
+  if (raw === 'delivered') return 'completed';
+  return raw;
+}
+
+function isProtectedS3Url(url?: string): boolean {
+  if (!url) return false;
+  return (url.includes('.s3.') && url.includes('amazonaws.com')) || url.startsWith('shops/') || url.startsWith('uploads/');
+}
+
+/**
+ * Resolves protected S3 URLs/keys through the backend signed document-preview endpoint.
+ */
+export function resolveFilePreviewUrl(
+  url?: string,
+  opts?: { download?: boolean; filename?: string; format?: 'json' | 'redirect' }
+): string {
+  if (!url) return '';
+  if (isProtectedS3Url(url)) {
+    const params = new URLSearchParams({ url });
+    if (opts?.download) params.set('download', '1');
+    if (opts?.filename) params.set('filename', opts.filename);
+    if (opts?.format === 'json') params.set('format', 'json');
+    return `${API_BASE}/files/document-preview?${params.toString()}`;
+  }
+  return url;
+}
+
+/**
+ * Downloads a protected S3 or external asset cleanly via presigned URL resolution.
+ */
+export async function downloadOrderOrAssetFile(
+  fileUrl?: string,
+  fileName?: string,
+  onNotify?: (msg: string) => void
+): Promise<void> {
+  if (!fileUrl) {
+    const msg = 'File download URL is not available for this document.';
+    onNotify ? onNotify(msg) : alert(msg);
+    return;
+  }
+
+  let targetUrl = fileUrl;
+  if (isProtectedS3Url(fileUrl)) {
+    try {
+      const lookupUrl = resolveFilePreviewUrl(fileUrl, { download: true, filename: fileName, format: 'json' });
+      const res = await fetch(lookupUrl);
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.data?.url) {
+        const errMsg = json?.error || 'File could not be retrieved from storage.';
+        onNotify ? onNotify(errMsg) : alert(errMsg);
+        return;
+      }
+      targetUrl = json.data.url;
+    } catch {
+      targetUrl = resolveFilePreviewUrl(fileUrl, { download: true, filename: fileName });
+    }
+  }
+
+  const link = document.createElement('a');
+  link.href = targetUrl;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.download = fileName || 'document.pdf';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
