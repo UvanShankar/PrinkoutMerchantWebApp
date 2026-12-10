@@ -19,6 +19,7 @@ export function normalizeOrderStatus(status?: string): string {
 
 function isProtectedS3Url(url?: string): boolean {
   if (!url) return false;
+  if (url.includes('/files/document-preview') || url.includes('/files/proxy')) return false;
   return (url.includes('.s3.') && url.includes('amazonaws.com')) || url.startsWith('shops/') || url.startsWith('uploads/');
 }
 
