@@ -1,12 +1,91 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { useMerchant } from '../context/MerchantContext';
 import { Bell, ChevronDown, Store, Check, LogOut, User, Settings } from 'lucide-react';
 import { theme } from '../theme';
+
+const POPOVER_AUTO_HIDE_MS = 3000;
+
+/**
+ * Manages auto-dismissal after `delayMs` when the cursor is not over the popover
+ * container, plus outside-click and Escape key closing.
+ */
+function useAutoDismissPopover(
+  isOpen: boolean,
+  setIsOpen: React.Dispatch<React.SetStateAction<boolean>>,
+  delayMs: number = POPOVER_AUTO_HIDE_MS
+) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isHoveredRef = useRef(false);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHide = useCallback(() => {
+    clearTimer();
+    timerRef.current = setTimeout(() => {
+      setIsOpen(false);
+    }, delayMs);
+  }, [clearTimer, delayMs, setIsOpen]);
+
+  const onMouseEnter = useCallback(() => {
+    isHoveredRef.current = true;
+    clearTimer();
+  }, [clearTimer]);
+
+  const onMouseLeave = useCallback(() => {
+    isHoveredRef.current = false;
+    if (isOpen) {
+      scheduleHide();
+    }
+  }, [isOpen, scheduleHide]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      clearTimer();
+      return;
+    }
+
+    if (!isHoveredRef.current) {
+      scheduleHide();
+    }
+
+    const handleOutsideMouseDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideMouseDown);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      clearTimer();
+      document.removeEventListener('mousedown', handleOutsideMouseDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, clearTimer, scheduleHide, setIsOpen]);
+
+  return { containerRef, onMouseEnter, onMouseLeave };
+}
 
 export const Header: React.FC = () => {
   const { currentScreen, settingsTab, shopData, setShopId, shopId, showToast, logout, orders, payouts, navigateTo } = useMerchant();
   const [showShopDropdown, setShowShopDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+
+  const notificationsPopover = useAutoDismissPopover(showNotifications, setShowNotifications);
+  const shopPopover = useAutoDismissPopover(showShopDropdown, setShowShopDropdown);
 
   // Derive dynamic alerts from real merchant orders & payouts
   const alerts: Array<{ id: string; title: string; subtitle?: string; type: 'order' | 'payout' }> = [];
@@ -144,9 +223,17 @@ export const Header: React.FC = () => {
       {/* Right Controls: Bell and Shop Selector */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         {/* Bell Button */}
-        <div style={{ position: 'relative' }}>
+        <div
+          ref={notificationsPopover.containerRef}
+          onMouseEnter={notificationsPopover.onMouseEnter}
+          onMouseLeave={notificationsPopover.onMouseLeave}
+          style={{ position: 'relative' }}
+        >
           <button
-            onClick={() => setShowNotifications(!showNotifications)}
+            onClick={() => {
+              setShowShopDropdown(false);
+              setShowNotifications(prev => !prev);
+            }}
             style={{
               width: 36,
               height: 36,
@@ -183,17 +270,22 @@ export const Header: React.FC = () => {
             <div
               style={{
                 position: 'absolute',
-                top: 44,
+                top: 36,
                 right: 0,
-                width: 300,
-                backgroundColor: '#1B1C22',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                borderRadius: 14,
-                boxShadow: '0 15px 30px rgba(0,0,0,0.5)',
-                padding: '12px 14px',
+                paddingTop: 8,
                 zIndex: 50,
               }}
             >
+              <div
+                style={{
+                  width: 300,
+                  backgroundColor: '#1B1C22',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  borderRadius: 14,
+                  boxShadow: '0 15px 30px rgba(0,0,0,0.5)',
+                  padding: '12px 14px',
+                }}
+              >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <span style={{ fontSize: 12, fontWeight: 700, color: '#FFFFFF' }}>Recent Alerts</span>
                 {alerts.length > 0 && (
@@ -240,14 +332,23 @@ export const Header: React.FC = () => {
                   ))}
                 </div>
               )}
+              </div>
             </div>
           )}
         </div>
 
         {/* Shop Switcher */}
-        <div style={{ position: 'relative' }}>
+        <div
+          ref={shopPopover.containerRef}
+          onMouseEnter={shopPopover.onMouseEnter}
+          onMouseLeave={shopPopover.onMouseLeave}
+          style={{ position: 'relative' }}
+        >
           <button
-            onClick={() => setShowShopDropdown(!showShopDropdown)}
+            onClick={() => {
+              setShowNotifications(false);
+              setShowShopDropdown(prev => !prev);
+            }}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -271,17 +372,22 @@ export const Header: React.FC = () => {
             <div
               style={{
                 position: 'absolute',
-                top: 44,
+                top: 34,
                 right: 0,
-                width: 220,
-                backgroundColor: '#1B1C22',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                borderRadius: 12,
-                boxShadow: '0 15px 30px rgba(0,0,0,0.5)',
-                padding: 6,
+                paddingTop: 10,
                 zIndex: 50,
               }}
             >
+              <div
+                style={{
+                  width: 220,
+                  backgroundColor: '#1B1C22',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  borderRadius: 12,
+                  boxShadow: '0 15px 30px rgba(0,0,0,0.5)',
+                  padding: 6,
+                }}
+              >
               <div
                 style={{
                   width: '100%',
@@ -381,6 +487,7 @@ export const Header: React.FC = () => {
                 <LogOut size={14} color="#EF4444" />
                 <span>Sign Out</span>
               </button>
+              </div>
             </div>
           )}
         </div>
