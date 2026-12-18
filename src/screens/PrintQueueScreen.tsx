@@ -38,7 +38,7 @@ interface QueueItem {
 }
 
 export const PrintQueueScreen: React.FC = () => {
-  const { orders, updateOrderStatus, navigateTo } = useMerchant();
+  const { orders, updateOrderStatus, navigateTo, showToast } = useMerchant();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedModalOrder, setSelectedModalOrder] = useState<any | null>(null);
 
@@ -1135,7 +1135,7 @@ export const PrintQueueScreen: React.FC = () => {
                         rel="noopener noreferrer"
                         onClick={e => {
                           e.preventDefault();
-                          void downloadOrderOrAssetFile(f.fileUrl, f.fileName);
+                          void downloadOrderOrAssetFile(f.fileUrl, f.fileName, showToast);
                         }}
                         style={{
                           display: 'inline-flex',

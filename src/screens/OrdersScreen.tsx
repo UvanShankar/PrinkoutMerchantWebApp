@@ -22,7 +22,7 @@ import {
 import { theme } from '../theme';
 
 export const OrdersScreen: React.FC = () => {
-  const { orders, selectedOrder, setSelectedOrderId, updateOrderStatus } = useMerchant();
+  const { orders, selectedOrder, setSelectedOrderId, updateOrderStatus, showToast } = useMerchant();
   const [filterTab, setFilterTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -193,7 +193,7 @@ export const OrdersScreen: React.FC = () => {
   };
 
   const handleDownloadFile = (fileUrl?: string, fileName?: string) => {
-    void downloadOrderOrAssetFile(fileUrl, fileName);
+    void downloadOrderOrAssetFile(fileUrl, fileName, showToast);
   };
 
   return (
