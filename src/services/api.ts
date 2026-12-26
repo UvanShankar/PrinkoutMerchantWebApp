@@ -126,6 +126,11 @@ export interface MerchantOrder {
     fileUrl: string;
     fileSize?: string;
     pages?: number;
+    copies?: number;
+    paperSize?: string;
+    paperType?: string;
+    color?: string;
+    colorMode?: string;
   }>;
   totalPrice: number;
   paymentStatus: string;

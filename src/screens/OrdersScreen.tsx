@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMerchant } from '../context/MerchantContext';
-import { downloadOrderOrAssetFile, normalizeOrderStatus, resolveFilePreviewUrl } from '../services/api';
+import { downloadOrderOrAssetFile, normalizeOrderStatus } from '../services/api';
+import { OrderGroupedFiles, getOrderColorSummary } from '../components/OrderGroupedFiles';
 import {
   Search,
   Calendar,
@@ -9,8 +10,6 @@ import {
   X,
   Phone,
   MessageCircle,
-  FileText,
-  Download,
   Printer,
   ShoppingBag,
   CheckCircle2,
@@ -56,7 +55,7 @@ export const OrdersScreen: React.FC = () => {
       city: o.deliveryDetails?.deliveryAddress || o.pickupDetails?.pickupLocation || 'Pickup Counter',
       serviceType: o.serviceType || 'Standard Print',
       paperSize: o.paperSize || 'A4',
-      colorMode: o.colorMode || 'Colour',
+      colorMode: getOrderColorSummary(o.files, o.colorMode),
       pages: o.files?.[0]?.pages || 1,
       copies: o.orderDetails?.quantity || o.copies || 1,
       fileName: o.files?.[0]?.fileName || 'Project_Document.pdf',
@@ -720,99 +719,16 @@ export const OrdersScreen: React.FC = () => {
 
         {/* Files */}
         <div style={{ marginBottom: 18, borderBottom: '1px solid #EBE7DF', paddingBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 700, color: '#1A1C20', marginBottom: 10 }}>
-            <FileText size={15} />
-            <span>Files ({(activeOrder.files && activeOrder.files.length) || (activeOrder.fileName ? 1 : 0)})</span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {(activeOrder.files && activeOrder.files.length > 0
-              ? activeOrder.files
-              : [{ fileName: activeOrder.fileName, fileSize: activeOrder.fileSize, fileUrl: activeOrder.fileUrl }]
-            ).map((f: any, idx: number) => {
-              const ext = (f.fileName || '').split('.').pop()?.toUpperCase() || 'PDF';
-              return (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    backgroundColor: '#EFECE4',
-                    border: '1px solid #DAD5CB',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: 6,
-                        backgroundColor: ext === 'PDF' ? '#EF4444' : '#3B82F6',
-                        color: '#FFFFFF',
-                        fontSize: 9,
-                        fontWeight: 800,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {ext.slice(0, 4)}
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                      <a
-                        href={f.fileUrl ? resolveFilePreviewUrl(f.fileUrl, { download: true, filename: f.fileName }) : '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        download={f.fileName}
-                        onClick={e => {
-                          e.preventDefault();
-                          handleDownloadFile(f.fileUrl, f.fileName);
-                        }}
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 600,
-                          color: '#1A1C20',
-                          textDecoration: 'none',
-                          whiteSpace: 'nowrap',
-                          textOverflow: 'ellipsis',
-                          overflow: 'hidden',
-                        }}
-                        title={f.fileName}
-                      >
-                        {f.fileName || 'Project_Document.pdf'}
-                      </a>
-                      <span style={{ fontSize: 11, color: '#8E929B' }}>
-                        {f.fileSize || `${f.pages || 1} pages`}
-                      </span>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => handleDownloadFile(f.fileUrl, f.fileName)}
-                    title={`Download ${f.fileName || 'file'}`}
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: 6,
-                      border: 'none',
-                      backgroundColor: 'transparent',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Download size={15} color="#555963" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <OrderGroupedFiles
+            files={
+              activeOrder.files && activeOrder.files.length > 0
+                ? activeOrder.files
+                : [{ fileName: activeOrder.fileName, fileSize: activeOrder.fileSize, fileUrl: activeOrder.fileUrl }]
+            }
+            orderColorMode={activeOrder.colorMode}
+            onDownload={handleDownloadFile}
+            title="Files"
+          />
         </div>
 
         {/* Payment */}

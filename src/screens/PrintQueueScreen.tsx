@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useMerchant } from '../context/MerchantContext';
-import { downloadOrderOrAssetFile, normalizeOrderStatus, resolveFilePreviewUrl } from '../services/api';
+import { downloadOrderOrAssetFile, normalizeOrderStatus } from '../services/api';
+import { OrderGroupedFiles, getOrderColorSummary } from '../components/OrderGroupedFiles';
 import {
   Search,
   Calendar,
@@ -13,8 +14,6 @@ import {
   User,
   Phone,
   MessageCircle,
-  FileText,
-  Download,
   X,
   Check,
   ArrowRight,
@@ -1089,7 +1088,9 @@ export const PrintQueueScreen: React.FC = () => {
                 </div>
                 <div>
                   <span style={{ color: '#8E929B', display: 'block', fontSize: 11 }}>Colour Mode</span>
-                  <span style={{ fontWeight: 600, color: '#1A1C20' }}>{selectedModalOrder.colorMode || 'Colour'}</span>
+                  <span style={{ fontWeight: 600, color: '#1A1C20' }}>
+                    {getOrderColorSummary(selectedModalOrder.files, selectedModalOrder.colorMode)}
+                  </span>
                 </div>
                 <div>
                   <span style={{ color: '#8E929B', display: 'block', fontSize: 11 }}>Quantity / Copies</span>
@@ -1104,58 +1105,13 @@ export const PrintQueueScreen: React.FC = () => {
 
             {/* Files Attached */}
             <div style={{ border: '1px solid #EAE6DC', borderRadius: 12, padding: '12px 14px' }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#1A1C20', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FileText size={14} color="#6366F1" />
-                <span>Uploaded Documents</span>
-              </div>
               {Array.isArray(selectedModalOrder.files) && selectedModalOrder.files.length > 0 ? (
-                selectedModalOrder.files.map((f: any, idx: number) => (
-                  <div
-                    key={idx}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      backgroundColor: '#FAF8F5',
-                      marginBottom: 6,
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden' }}>
-                      <FileText size={15} color="#555963" />
-                      <span style={{ fontSize: 12, fontWeight: 600, color: '#1A1C20', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
-                        {f.fileName || `Document_${idx + 1}.pdf`}
-                      </span>
-                    </div>
-                    {f.fileUrl && (
-                      <a
-                        href={resolveFilePreviewUrl(f.fileUrl, { download: true, filename: f.fileName })}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={e => {
-                          e.preventDefault();
-                          void downloadOrderOrAssetFile(f.fileUrl, f.fileName, showToast);
-                        }}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: '3px 8px',
-                          borderRadius: 6,
-                          backgroundColor: '#1C1D21',
-                          color: '#FFFFFF',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          textDecoration: 'none',
-                        }}
-                      >
-                        <Download size={11} />
-                        <span>Download</span>
-                      </a>
-                    )}
-                  </div>
-                ))
+                <OrderGroupedFiles
+                  files={selectedModalOrder.files}
+                  orderColorMode={selectedModalOrder.colorMode}
+                  onDownload={(fileUrl, fileName) => void downloadOrderOrAssetFile(fileUrl, fileName, showToast)}
+                  title="Uploaded Documents"
+                />
               ) : (
                 <div style={{ fontSize: 12, color: '#8E929B' }}>Standard document print</div>
               )}
