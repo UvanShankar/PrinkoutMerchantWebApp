@@ -198,9 +198,23 @@ export const OrdersScreen: React.FC = () => {
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1.9fr 1.1fr', gap: 16, alignItems: 'start' }}>
+    <>
+      <style>{`
+        .orders-layout-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1.1fr);
+          gap: 16px;
+          align-items: start;
+        }
+        @media (max-width: 1180px) {
+          .orders-layout-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
+      <div className="orders-layout-grid">
       {/* Left Column: Top Filter Pills Card + Table Card below */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
         {/* Top Filter Pills Card matching PDF */}
         <div
           style={{
@@ -377,6 +391,7 @@ export const OrdersScreen: React.FC = () => {
             border: `1px solid ${theme.colors.creamCardBorder}`,
             borderRadius: 18,
             padding: '20px 22px',
+            overflowX: 'auto',
           }}
         >
 
@@ -604,6 +619,7 @@ export const OrdersScreen: React.FC = () => {
           border: `1px solid ${theme.colors.creamCardBorder}`,
           borderRadius: 18,
           padding: '22px 20px',
+          minWidth: 0,
         }}
       >
         {activeOrder ? (
@@ -823,5 +839,6 @@ export const OrdersScreen: React.FC = () => {
       )}
       </div>
     </div>
+    </>
   );
 };
