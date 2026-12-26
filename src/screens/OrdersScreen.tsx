@@ -56,7 +56,9 @@ export const OrdersScreen: React.FC = () => {
       serviceType: o.serviceType || 'Standard Print',
       paperSize: o.paperSize || 'A4',
       colorMode: getOrderColorSummary(o.files, o.colorMode),
-      pages: o.files?.[0]?.pages || 1,
+      pages: Array.isArray(o.files) && o.files.length > 0
+        ? o.files.reduce((sum: number, f: any) => sum + (Number(f.pages) || 1), 0)
+        : 1,
       copies: o.orderDetails?.quantity || o.copies || 1,
       fileName: o.files?.[0]?.fileName || 'Project_Document.pdf',
       fileSize: o.files?.[0]?.fileSize || 'PDF',

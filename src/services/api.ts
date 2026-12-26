@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { PDFDocument } from 'pdf-lib';
 import { isKnownServiceablePincode, resolveCityFromLocation } from '../utils/locationUtils';
 
 export const API_BASE = (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_BASE_URL)
@@ -41,6 +42,48 @@ export function resolveFilePreviewUrl(
   return url;
 }
 
+async function resolveDownloadTargetUrl(
+  fileUrl?: string,
+  fileName?: string,
+  download = true,
+  onNotify?: (msg: string) => void
+): Promise<string | null> {
+  if (!fileUrl) {
+    const msg = 'File download URL is not available for this document.';
+    onNotify ? onNotify(msg) : alert(msg);
+    return null;
+  }
+
+  if (!isProtectedS3Url(fileUrl)) {
+    return fileUrl;
+  }
+
+  try {
+    const lookupUrl = resolveFilePreviewUrl(fileUrl, { download, filename: fileName, format: 'json' });
+    const res = await fetch(lookupUrl);
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.data?.url) {
+      const errMsg = json?.error || 'File could not be retrieved from storage.';
+      onNotify ? onNotify(errMsg) : alert(errMsg);
+      return null;
+    }
+    return json.data.url;
+  } catch {
+    return resolveFilePreviewUrl(fileUrl, { download, filename: fileName });
+  }
+}
+
+function triggerBrowserDownload(href: string, fileName: string): void {
+  const link = document.createElement('a');
+  link.href = href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
 /**
  * Downloads a protected S3 or external asset cleanly via presigned URL resolution.
  */
@@ -49,37 +92,53 @@ export async function downloadOrderOrAssetFile(
   fileName?: string,
   onNotify?: (msg: string) => void
 ): Promise<void> {
-  if (!fileUrl) {
-    const msg = 'File download URL is not available for this document.';
-    onNotify ? onNotify(msg) : alert(msg);
-    return;
+  const targetUrl = await resolveDownloadTargetUrl(fileUrl, fileName, true, onNotify);
+  if (!targetUrl) return;
+  triggerBrowserDownload(targetUrl, fileName || 'document.pdf');
+}
+
+/**
+ * Downloads a PDF containing only the requested 1-based page numbers from a multi-page S3 PDF.
+ * Falls back to full-document download if fetching or splitting fails.
+ */
+export async function downloadPdfPageSubset(
+  fileUrl?: string,
+  fileName?: string,
+  pageNumbers?: number[],
+  onNotify?: (msg: string) => void
+): Promise<void> {
+  if (!pageNumbers || pageNumbers.length === 0) {
+    return downloadOrderOrAssetFile(fileUrl, fileName, onNotify);
   }
 
-  let targetUrl = fileUrl;
-  if (isProtectedS3Url(fileUrl)) {
-    try {
-      const lookupUrl = resolveFilePreviewUrl(fileUrl, { download: true, filename: fileName, format: 'json' });
-      const res = await fetch(lookupUrl);
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.data?.url) {
-        const errMsg = json?.error || 'File could not be retrieved from storage.';
-        onNotify ? onNotify(errMsg) : alert(errMsg);
-        return;
-      }
-      targetUrl = json.data.url;
-    } catch {
-      targetUrl = resolveFilePreviewUrl(fileUrl, { download: true, filename: fileName });
+  const targetUrl = await resolveDownloadTargetUrl(fileUrl, fileName, false, onNotify);
+  if (!targetUrl) return;
+
+  try {
+    const res = await fetch(targetUrl);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const bytes = await res.arrayBuffer();
+    const srcDoc = await PDFDocument.load(bytes);
+    const totalPages = srcDoc.getPageCount();
+    const indices = pageNumbers
+      .map(n => n - 1)
+      .filter(idx => idx >= 0 && idx < totalPages);
+
+    if (indices.length === 0 || indices.length === totalPages) {
+      return downloadOrderOrAssetFile(fileUrl, fileName, onNotify);
     }
-  }
 
-  const link = document.createElement('a');
-  link.href = targetUrl;
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  link.download = fileName || 'document.pdf';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+    const outDoc = await PDFDocument.create();
+    const copiedPages = await outDoc.copyPages(srcDoc, indices);
+    copiedPages.forEach(page => outDoc.addPage(page));
+    const outBytes = await outDoc.save();
+    const blob = new Blob([new Uint8Array(outBytes)], { type: 'application/pdf' });
+    const blobUrl = URL.createObjectURL(blob);
+    triggerBrowserDownload(blobUrl, fileName || 'split-pages.pdf');
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  } catch {
+    await downloadOrderOrAssetFile(fileUrl, fileName, onNotify);
+  }
 }
 
 export const apiClient = axios.create({
