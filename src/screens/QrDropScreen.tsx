@@ -386,7 +386,7 @@ export const QrDropScreen: React.FC = () => {
           }}
         >
           <strong>How it works:</strong> Scan the QR on your Prinkout standee (or type the unique{' '}
-          <code>PK-XXXXXXXX</code> code printed at the bottom). Once attached, walk-in customers scan it to upload files straight to this tab—no WhatsApp number needed.
+          <code>PKXXXXXXXX</code> code printed at the bottom). Once attached, walk-in customers scan it to upload files straight to this tab—no WhatsApp number needed.
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 14 }}>
@@ -394,7 +394,7 @@ export const QrDropScreen: React.FC = () => {
             type="text"
             value={qrInput}
             onChange={e => setQrInput(e.target.value)}
-            placeholder="Enter QR Code ID (e.g. PK-8F3K92A1) or standee URL"
+            placeholder="Enter QR Code ID (e.g. PK8F3K92A1) or standee URL"
             style={{
               flex: 1,
               minWidth: 240,
