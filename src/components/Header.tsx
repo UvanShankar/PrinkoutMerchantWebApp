@@ -143,6 +143,11 @@ export const Header: React.FC = () => {
           title: 'Print Queue',
           subtitle: 'Track and manage your printing workflow.',
         };
+      case 'qr-drops':
+        return {
+          title: 'QR Drop',
+          subtitle: 'Receive counter walk-in files instantly via your Prinkout QR standee.',
+        };
       case 'pricing':
         return {
           title: 'Pricing & Services',

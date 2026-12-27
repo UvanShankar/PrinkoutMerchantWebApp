@@ -19,6 +19,7 @@ import { ShopCreatedSuccessScreen } from './screens/ShopCreatedSuccessScreen';
 import { DashboardScreen } from './screens/DashboardScreen';
 import { OrdersScreen } from './screens/OrdersScreen';
 import { PrintQueueScreen } from './screens/PrintQueueScreen';
+import { QrDropScreen } from './screens/QrDropScreen';
 import { PricingServicesScreen } from './screens/PricingServicesScreen';
 import { ReportsAnalyticsScreen } from './screens/ReportsAnalyticsScreen';
 import { PayoutsScreen } from './screens/PayoutsScreen';
@@ -76,6 +77,7 @@ const MainNavigator: React.FC = () => {
           {currentScreen === 'dashboard' && <DashboardScreen />}
           {currentScreen === 'orders' && <OrdersScreen />}
           {currentScreen === 'queue' && <PrintQueueScreen />}
+          {currentScreen === 'qr-drops' && <QrDropScreen />}
           {currentScreen === 'pricing' && <PricingServicesScreen />}
           {currentScreen === 'reports' && <ReportsAnalyticsScreen />}
           {currentScreen === 'payouts' && <PayoutsScreen />}

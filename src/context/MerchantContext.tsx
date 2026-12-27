@@ -11,6 +11,7 @@ export type ScreenType =
   | 'dashboard'
   | 'orders'
   | 'queue'
+  | 'qr-drops'
   | 'pricing'
   | 'reports'
   | 'payouts'
@@ -165,7 +166,7 @@ export const MerchantProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (requested) {
       const allScreens: ScreenType[] = [
         ...publicScreens,
-        'dashboard', 'orders', 'queue', 'pricing', 'reports', 'payouts', 'profile', 'settings'
+        'dashboard', 'orders', 'queue', 'qr-drops', 'pricing', 'reports', 'payouts', 'profile', 'settings'
       ];
       if (allScreens.includes(requested)) {
         if (requested === 'login') return isVerified ? 'dashboard' : 'profile';
@@ -229,7 +230,7 @@ export const MerchantProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       }
       const allScreens: ScreenType[] = [
         ...publicScreens,
-        'dashboard', 'orders', 'queue', 'pricing', 'reports', 'payouts', 'profile', 'settings'
+        'dashboard', 'orders', 'queue', 'qr-drops', 'pricing', 'reports', 'payouts', 'profile', 'settings'
       ];
       if (!allScreens.includes(h)) return;
 

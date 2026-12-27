@@ -456,4 +456,27 @@ export const merchantApi = {
       return [];
     }
   },
+
+  // Merchant QR Drop endpoints
+  async getQrDropStatus(shopId: string) {
+    const res = await apiClient.get(`/qr-drops/merchant/${encodeURIComponent(shopId)}/status`);
+    return res.data?.data;
+  },
+
+  async attachMerchantQr(shopId: string, qrId: string) {
+    const res = await apiClient.post('/qr-drops/merchant/attach', { shopId, qrId });
+    return res.data?.data;
+  },
+
+  async getMerchantQrDrops(shopId: string, status: 'received' | 'completed' | 'all' = 'all') {
+    const res = await apiClient.get(`/qr-drops/merchant/${encodeURIComponent(shopId)}/drops`, {
+      params: { status },
+    });
+    return res.data?.data;
+  },
+
+  async updateQrDropStatus(dropId: string, status: 'received' | 'completed') {
+    const res = await apiClient.patch(`/qr-drops/${encodeURIComponent(dropId)}/status`, { status });
+    return res.data?.data;
+  },
 };
