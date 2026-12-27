@@ -85,8 +85,7 @@ export async function generateMerchantStandeePdfBytes(item: QrStandeeInput): Pro
   drawCenteredText(page, 'Prinkout.', pageHeight - 58, fontBold, 26, white, pageWidth);
   drawCenteredText(page, 'QR DROP  |  INSTANT PRINT SHARE', pageHeight - 84, fontBold, 10.5, rgb(0.81, 0.84, 0.99), pageWidth);
 
-  drawCenteredText(page, 'SCAN TO SHARE FILES', pageHeight - 146, fontBold, 17, brandDark, pageWidth);
-  drawCenteredText(page, 'No WhatsApp number or email typing needed', pageHeight - 166, fontRegular, 10.5, mutedText, pageWidth);
+  drawCenteredText(page, 'SCAN TO SHARE FILES', pageHeight - 152, fontBold, 17, brandDark, pageWidth);
 
   const qrBoxSize = 228;
   const qrBoxX = (pageWidth - qrBoxSize) / 2;
