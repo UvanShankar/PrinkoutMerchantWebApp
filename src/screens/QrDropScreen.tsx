@@ -157,12 +157,13 @@ export const QrDropScreen: React.FC = () => {
     void loadStatus();
   }, [shopId]);
 
-  // Live 10-second polling while active
+  // Live 20-second polling while tab is visible
   useEffect(() => {
     if (!attachedQr || !shopId) return;
     const id = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       void loadDrops();
-    }, 10000);
+    }, 20000);
     return () => window.clearInterval(id);
   }, [attachedQr, shopId]);
 

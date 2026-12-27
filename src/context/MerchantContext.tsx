@@ -441,22 +441,25 @@ export const MerchantProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Load Data
-  const refreshData = async () => {
+  // Load Data (lightweight order-only poll option avoids hitting profile/payout/analytics every tick)
+  const refreshData = async (ordersOnly = false) => {
     if (!shopId) return;
     try {
-      const [fetchedOrders, fetchedAnalytics, fetchedPayouts, fetchedShop] = await Promise.all([
-        merchantApi.getShopOrders(shopId).catch(() => []),
-        merchantApi.getShopAnalytics(shopId).catch(() => null),
-        merchantApi.getShopPayouts(shopId).catch(() => null),
-        merchantApi.getShop(shopId).catch(() => null),
-      ]);
+      const fetchedOrders = await merchantApi.getShopOrders(shopId).catch(() => []);
       if (fetchedOrders && fetchedOrders.length > 0) {
         setOrders(fetchedOrders);
         setSelectedOrderId(prev => prev || fetchedOrders[0].orderId);
       } else if (fetchedOrders) {
         setOrders(fetchedOrders);
       }
+
+      if (ordersOnly) return;
+
+      const [fetchedAnalytics, fetchedPayouts, fetchedShop] = await Promise.all([
+        merchantApi.getShopAnalytics(shopId).catch(() => null),
+        merchantApi.getShopPayouts(shopId).catch(() => null),
+        merchantApi.getShop(shopId).catch(() => null),
+      ]);
       if (fetchedAnalytics) setAnalytics(fetchedAnalytics);
       if (fetchedPayouts) setPayouts(fetchedPayouts);
       if (fetchedShop) {
@@ -528,10 +531,16 @@ export const MerchantProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     const onboardingScreens = ['onboarding-1', 'onboarding-2', 'onboarding-3', 'shop-success', 'login', 'verify-otp'];
     if (isAuthenticated && !onboardingScreens.includes(currentScreen)) {
-      refreshData();
+      void refreshData(false);
+      let tick = 0;
+      const pollActiveScreens = new Set<ScreenType>(['dashboard', 'orders', 'queue']);
       const interval = setInterval(() => {
-        refreshData();
-      }, 5000);
+        if (typeof document !== 'undefined' && document.hidden) return;
+        if (!pollActiveScreens.has(currentScreen)) return;
+        tick += 1;
+        // Poll lightweight orders every 25s; refresh full analytics/payouts/profile every 5 min (12 ticks)
+        void refreshData(tick % 12 !== 0);
+      }, 25000);
       return () => clearInterval(interval);
     }
   }, [shopId, isAuthenticated, currentScreen]);
