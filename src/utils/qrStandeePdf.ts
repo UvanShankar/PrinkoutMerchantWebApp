@@ -118,41 +118,43 @@ export async function generateMerchantStandeePdfBytes(item: QrStandeeInput): Pro
     height: qrBoxSize - 24,
   });
 
-  const nameBoxW = 310;
-  const nameBoxH = 54;
-  const nameBoxX = (pageWidth - nameBoxW) / 2;
-  const nameBoxY = qrBoxY - 72;
+  if (item.shopName) {
+    const nameBoxW = 310;
+    const nameBoxH = 54;
+    const nameBoxX = (pageWidth - nameBoxW) / 2;
+    const nameBoxY = qrBoxY - 72;
 
-  page.drawRectangle({
-    x: nameBoxX,
-    y: nameBoxY,
-    width: nameBoxW,
-    height: nameBoxH,
-    color: white,
-    borderColor: borderGray,
-    borderWidth: 1.2,
-  });
+    page.drawRectangle({
+      x: nameBoxX,
+      y: nameBoxY,
+      width: nameBoxW,
+      height: nameBoxH,
+      color: white,
+      borderColor: borderGray,
+      borderWidth: 1.2,
+    });
 
-  drawCenteredText(
-    page,
-    (item.shopName || 'PRINT SHOP').toUpperCase().slice(0, 32),
-    nameBoxY + 30,
-    fontBold,
-    13,
-    brandDark,
-    pageWidth
-  );
-  drawCenteredText(
-    page,
-    item.city ? `${item.city}  •  Verified Prinkout Partner` : 'Verified Prinkout Partner',
-    nameBoxY + 13,
-    fontRegular,
-    9.5,
-    mutedText,
-    pageWidth
-  );
+    drawCenteredText(
+      page,
+      item.shopName.toUpperCase().slice(0, 32),
+      nameBoxY + 30,
+      fontBold,
+      13,
+      brandDark,
+      pageWidth
+    );
+    drawCenteredText(
+      page,
+      item.city ? `${item.city}  •  Verified Prinkout Partner` : 'Verified Prinkout Partner',
+      nameBoxY + 13,
+      fontRegular,
+      9.5,
+      mutedText,
+      pageWidth
+    );
+  }
 
-  drawCenteredText(page, 'Supports PDF, Photos & Docs  •  Auto-deletes in 24 hrs', 92, fontRegular, 9.5, mutedText, pageWidth);
+  drawCenteredText(page, 'Supports PDF, Photos & Docs', 92, fontRegular, 9.5, mutedText, pageWidth);
 
   page.drawRectangle({
     x: 14,
