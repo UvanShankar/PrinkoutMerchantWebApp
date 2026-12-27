@@ -84,6 +84,11 @@ interface MerchantContextType {
   payouts: MerchantPayouts | null;
   refreshData: () => Promise<void>;
 
+  // Realtime sync state (Admin toggle + Cloudflare Durable Objects WebSocket)
+  realtimePushEnabled: boolean;
+  wsConnected: boolean;
+  qrDropSyncTick: number;
+
   // Notification Toast
   toastMessage: string | null;
   showToast: (msg: string) => void;
@@ -434,6 +439,12 @@ export const MerchantProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [analytics, setAnalytics] = useState<MerchantAnalytics | null>(null);
   const [payouts, setPayouts] = useState<MerchantPayouts | null>(null);
 
+  // Realtime WebSocket vs Polling state (null = config not yet loaded)
+  const [realtimeEnabled, setRealtimeEnabled] = useState<boolean | null>(null);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [qrDropSyncTick, setQrDropSyncTick] = useState(0);
+  const initialRealtimeTokenRef = useRef<{ wsUrl: string; wsToken: string } | null>(null);
+
   // Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const showToast = (msg: string) => {
@@ -528,22 +539,265 @@ export const MerchantProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
+  const refreshDataRef = useRef(refreshData);
+  refreshDataRef.current = refreshData;
+
+  const currentScreenRef = useRef<ScreenType>(currentScreen);
+  currentScreenRef.current = currentScreen;
+
+  // Initial load + realtime mode fetch on login/shop switch
   useEffect(() => {
-    const onboardingScreens = ['onboarding-1', 'onboarding-2', 'onboarding-3', 'shop-success', 'login', 'verify-otp'];
-    if (isAuthenticated && !onboardingScreens.includes(currentScreen)) {
-      void refreshData(false);
+    const onboardingScreens: ScreenType[] = [
+      'onboarding-1',
+      'onboarding-2',
+      'onboarding-3',
+      'shop-success',
+      'login',
+      'verify-otp',
+    ];
+    if (!isAuthenticated || !shopId || onboardingScreens.includes(currentScreen)) {
+      return;
+    }
+
+    let cancelled = false;
+    void refreshDataRef.current(false);
+
+    void merchantApi.getRealtimeConfig(shopId).then((cfg) => {
+      if (cancelled) return;
+      if (cfg.realtimePushEnabled && cfg.wsToken) {
+        const wsBase =
+          (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_REALTIME_WS_URL) ||
+          cfg.wsUrl;
+        initialRealtimeTokenRef.current = { wsUrl: wsBase, wsToken: cfg.wsToken };
+      } else {
+        initialRealtimeTokenRef.current = null;
+      }
+      setRealtimeEnabled(cfg.realtimePushEnabled);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [shopId, isAuthenticated]);
+
+  // WebSocket hibernation push when Admin toggle is ON; 25s HTTP polling fallback when OFF
+  useEffect(() => {
+    const onboardingScreens: ScreenType[] = [
+      'onboarding-1',
+      'onboarding-2',
+      'onboarding-3',
+      'shop-success',
+      'login',
+      'verify-otp',
+    ];
+    if (!isAuthenticated || !shopId || onboardingScreens.includes(currentScreen) || realtimeEnabled === null) {
+      setWsConnected(false);
+      return;
+    }
+
+    // Mode OFF -> legacy 25s HTTP polling + 60s flag check to recover when Admin turns ON
+    if (!realtimeEnabled) {
+      setWsConnected(false);
       let tick = 0;
       const pollActiveScreens = new Set<ScreenType>(['dashboard', 'orders', 'queue']);
-      const interval = setInterval(() => {
+      const pollId = window.setInterval(() => {
         if (typeof document !== 'undefined' && document.hidden) return;
-        if (!pollActiveScreens.has(currentScreen)) return;
+        if (!pollActiveScreens.has(currentScreenRef.current)) return;
         tick += 1;
-        // Poll lightweight orders every 25s; refresh full analytics/payouts/profile every 5 min (12 ticks)
-        void refreshData(tick % 12 !== 0);
+        void refreshDataRef.current(tick % 12 !== 0);
       }, 25000);
-      return () => clearInterval(interval);
+
+      const flagCheckId = window.setInterval(() => {
+        if (typeof document !== 'undefined' && document.hidden) return;
+        void merchantApi.getRealtimeConfig(shopId).then((cfg) => {
+          if (cfg.realtimePushEnabled && cfg.wsToken) {
+            const wsBase =
+              (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_REALTIME_WS_URL) ||
+              cfg.wsUrl;
+            initialRealtimeTokenRef.current = { wsUrl: wsBase, wsToken: cfg.wsToken };
+            setRealtimeEnabled(true);
+          }
+        });
+      }, 60000);
+
+      return () => {
+        window.clearInterval(pollId);
+        window.clearInterval(flagCheckId);
+      };
     }
-  }, [shopId, isAuthenticated, currentScreen]);
+
+    // Mode ON -> Cloudflare Durable Objects WebSocket connection (zero periodic order/drop polling)
+    let closed = false;
+    let ws: WebSocket | null = null;
+    let pingId: number | null = null;
+    let reconnectTimer: number | null = null;
+    let attempt = 0;
+    const backoffs = [1000, 2000, 5000, 10000, 30000];
+
+    const clearTimers = () => {
+      if (pingId !== null) {
+        window.clearInterval(pingId);
+        pingId = null;
+      }
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
+
+    const connect = async () => {
+      if (closed) return;
+
+      let connInfo = initialRealtimeTokenRef.current;
+      initialRealtimeTokenRef.current = null;
+
+      if (!connInfo?.wsUrl || !connInfo?.wsToken) {
+        const cfg = await merchantApi.getRealtimeConfig(shopId);
+        if (closed) return;
+        if (!cfg.realtimePushEnabled || !cfg.wsToken) {
+          setRealtimeEnabled(false);
+          return;
+        }
+        const wsBase =
+          (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_REALTIME_WS_URL) ||
+          cfg.wsUrl;
+        connInfo = { wsUrl: wsBase, wsToken: cfg.wsToken };
+      }
+
+      const separator = connInfo.wsUrl.includes('?') ? '&' : '?';
+      const fullWsUrl = `${connInfo.wsUrl}${separator}room=${encodeURIComponent(
+        `shop:${shopId}`
+      )}&token=${encodeURIComponent(connInfo.wsToken)}`;
+
+      try {
+        ws = new WebSocket(fullWsUrl);
+      } catch {
+        scheduleReconnect();
+        return;
+      }
+
+      ws.onopen = () => {
+        if (closed) {
+          ws?.close();
+          return;
+        }
+        attempt = 0;
+        setWsConnected(true);
+        if (pingId !== null) window.clearInterval(pingId);
+        pingId = window.setInterval(() => {
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send('ping');
+          }
+        }, 45000);
+      };
+
+      ws.onmessage = (event) => {
+        if (event.data === 'pong') return;
+        try {
+          const msg = JSON.parse(String(event.data || '{}'));
+          const eventType = String(msg?.type || '');
+          if (
+            eventType === 'ORDER_CREATED' ||
+            eventType === 'ORDER_STATUS_UPDATED' ||
+            eventType === 'ORDER_PAID'
+          ) {
+            void refreshDataRef.current(true);
+          } else if (
+            eventType === 'QR_DROP_CREATED' ||
+            eventType === 'QR_DROP_STATUS_UPDATED' ||
+            eventType === 'QR_DROPS_SYNC'
+          ) {
+            setQrDropSyncTick((n) => n + 1);
+          } else if (eventType === 'SHOP_VERIFIED') {
+            void refreshDataRef.current(false);
+          } else if (eventType === 'REALTIME_MODE_CHANGED') {
+            const nextEnabled = Boolean(msg?.data?.realtimePushEnabled);
+            setRealtimeEnabled(nextEnabled);
+            if (!nextEnabled) {
+              closed = true;
+              clearTimers();
+              ws?.close(1000, 'Disabled by Admin');
+              setWsConnected(false);
+            }
+          }
+        } catch {
+          // Ignore non-JSON frames
+        }
+      };
+
+      ws.onclose = () => {
+        if (pingId !== null) {
+          window.clearInterval(pingId);
+          pingId = null;
+        }
+        setWsConnected(false);
+        if (!closed) {
+          scheduleReconnect();
+        }
+      };
+
+      ws.onerror = () => {
+        // onclose fires right after onerror and handles backoff reconnect
+      };
+    };
+
+    const scheduleReconnect = () => {
+      if (closed) return;
+      const delay = backoffs[Math.min(attempt, backoffs.length - 1)];
+      attempt += 1;
+      reconnectTimer = window.setTimeout(() => {
+        void connect();
+      }, delay);
+    };
+
+    void connect();
+
+    return () => {
+      closed = true;
+      clearTimers();
+      setWsConnected(false);
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        ws.close(1000, 'Cleanup');
+      }
+    };
+  }, [shopId, isAuthenticated, realtimeEnabled]);
+
+  // Tab focus / visibility reconciliation catch-up (throttled to 5s)
+  useEffect(() => {
+    if (!isAuthenticated || !shopId) return;
+    let lastCatchUp = 0;
+
+    const handleCatchUp = () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const now = Date.now();
+      if (now - lastCatchUp < 5000) return;
+      lastCatchUp = now;
+
+      void refreshDataRef.current(true);
+      setQrDropSyncTick((n) => n + 1);
+      void merchantApi.getRealtimeConfig(shopId).then((cfg) => {
+        setRealtimeEnabled((prev) => {
+          if (prev !== cfg.realtimePushEnabled) {
+            if (cfg.realtimePushEnabled && cfg.wsToken) {
+              const wsBase =
+                (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_REALTIME_WS_URL) ||
+                cfg.wsUrl;
+              initialRealtimeTokenRef.current = { wsUrl: wsBase, wsToken: cfg.wsToken };
+            }
+            return cfg.realtimePushEnabled;
+          }
+          return prev;
+        });
+      });
+    };
+
+    window.addEventListener('focus', handleCatchUp);
+    document.addEventListener('visibilitychange', handleCatchUp);
+    return () => {
+      window.removeEventListener('focus', handleCatchUp);
+      document.removeEventListener('visibilitychange', handleCatchUp);
+    };
+  }, [shopId, isAuthenticated]);
 
   // Order status update
   const updateOrderStatus = async (orderId: string, newStatus: string) => {
@@ -858,6 +1112,9 @@ export const MerchantProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         analytics,
         payouts,
         refreshData,
+        realtimePushEnabled: realtimeEnabled === true,
+        wsConnected,
+        qrDropSyncTick,
         toastMessage,
         showToast,
       }}

@@ -479,4 +479,26 @@ export const merchantApi = {
     const res = await apiClient.patch(`/qr-drops/${encodeURIComponent(dropId)}/status`, { status });
     return res.data?.data;
   },
+
+  async getRealtimeConfig(shopId: string): Promise<{
+    realtimePushEnabled: boolean;
+    wsUrl: string;
+    wsToken?: string;
+    updatedAt?: string;
+  }> {
+    try {
+      const res = await apiClient.get('/realtime/config', {
+        params: shopId ? { shopId } : undefined,
+      });
+      const data = res.data?.data;
+      return {
+        realtimePushEnabled: Boolean(data?.realtimePushEnabled),
+        wsUrl: String(data?.wsUrl || ''),
+        wsToken: data?.wsToken ? String(data.wsToken) : undefined,
+        updatedAt: data?.updatedAt,
+      };
+    } catch {
+      return { realtimePushEnabled: false, wsUrl: '' };
+    }
+  },
 };

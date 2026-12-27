@@ -76,7 +76,7 @@ function formatExpiryCountdown(expiresAt?: string): string {
 }
 
 export const QrDropScreen: React.FC = () => {
-  const { shopId, shopData, showToast } = useMerchant();
+  const { shopId, shopData, showToast, realtimePushEnabled, wsConnected, qrDropSyncTick } = useMerchant();
 
   const [loadingStatus, setLoadingStatus] = useState(true);
   const [isVerified, setIsVerified] = useState<boolean>(false);
@@ -157,15 +157,22 @@ export const QrDropScreen: React.FC = () => {
     void loadStatus();
   }, [shopId]);
 
-  // Live 20-second polling while tab is visible
+  // Instant push refresh via shared MerchantContext WebSocket (or focus reconciliation)
   useEffect(() => {
-    if (!attachedQr || !shopId) return;
+    if (qrDropSyncTick > 0 && attachedQr && shopId) {
+      void loadDrops();
+    }
+  }, [qrDropSyncTick]);
+
+  // Legacy 20-second polling fallback ONLY when Admin WebSocket Push toggle is OFF
+  useEffect(() => {
+    if (!attachedQr || !shopId || realtimePushEnabled) return;
     const id = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       void loadDrops();
     }, 20000);
     return () => window.clearInterval(id);
-  }, [attachedQr, shopId]);
+  }, [attachedQr, shopId, realtimePushEnabled]);
 
   const handleAttachQr = async (codeOverride?: string) => {
     const code = (codeOverride ?? qrInput).trim();
@@ -539,16 +546,21 @@ export const QrDropScreen: React.FC = () => {
             <div style={{ fontSize: 13.5, fontWeight: 800, color: '#1A1C20', display: 'flex', alignItems: 'center', gap: 8 }}>
               <span>Counter QR Active: {attachedQr.qrId}</span>
               <span
+                data-testid="qr-drop-sync-mode-badge"
                 style={{
                   fontSize: 11,
                   fontWeight: 700,
                   padding: '2px 8px',
                   borderRadius: 20,
-                  backgroundColor: '#DCFCE7',
-                  color: '#166534',
+                  backgroundColor: realtimePushEnabled ? '#DCFCE7' : '#FEF3C7',
+                  color: realtimePushEnabled ? '#166534' : '#92400E',
                 }}
               >
-                Live
+                {realtimePushEnabled
+                  ? wsConnected
+                    ? 'Live · WebSocket'
+                    : 'Live · Reconnecting'
+                  : 'Live · 20s Polling'}
               </span>
             </div>
             <div style={{ fontSize: 12, color: '#6B707B', marginTop: 2 }}>
