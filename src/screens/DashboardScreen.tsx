@@ -20,13 +20,9 @@ export const DashboardScreen: React.FC = () => {
   const { orders, analytics, navigateTo, setSelectedOrderId, refreshData } = useMerchant();
   const [timelineTab, setTimelineTab] = useState<TimelinePeriod>('Today');
 
-  // Keep live orders fresh on mount and periodically
+  // Initial dashboard sync on mount; ongoing updates come from MerchantContext WebSocket (or polling fallback when OFF)
   useEffect(() => {
-    refreshData();
-    const timer = setInterval(() => {
-      refreshData();
-    }, 15000);
-    return () => clearInterval(timer);
+    void refreshData();
   }, []);
 
   const isToday = (dateStr?: string) => {
