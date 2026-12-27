@@ -32,14 +32,16 @@ interface QrDropItem {
   status: 'received' | 'completed';
   files: Array<{
     fileName: string;
-    s3Key: string;
-    fileUrl: string;
+    s3Key?: string;
+    fileUrl?: string;
     fileSizeBytes?: number;
     mimeType?: string;
+    expired?: boolean;
   }>;
   createdAt: string;
   completedAt?: string;
   expiresAt: string;
+  filesExpired?: boolean;
 }
 
 interface QrDropAnalytics {
@@ -796,7 +798,7 @@ export const QrDropScreen: React.FC = () => {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{ fontSize: 11.5, color: '#8E929B', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <Trash2 size={12} />
-                      {formatExpiryCountdown(drop.expiresAt)}
+                      {drop.filesExpired ? 'File URL deleted (24h retention)' : formatExpiryCountdown(drop.expiresAt)}
                     </span>
                     <button
                       type="button"
@@ -877,27 +879,43 @@ export const QrDropScreen: React.FC = () => {
                           <div style={{ fontSize: 11, color: '#6B707B' }}>{formatFileSize(f.fileSizeBytes)}</div>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void downloadOrderOrAssetFile(f.fileUrl || f.s3Key, f.fileName, showToast)}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 4,
-                          padding: '5px 9px',
-                          borderRadius: 8,
-                          border: 'none',
-                          backgroundColor: '#1C1D21',
-                          color: '#FFFFFF',
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                        }}
-                      >
-                        <Download size={12} />
-                        <span>Download</span>
-                      </button>
+                      {drop.filesExpired || f.expired || (!f.fileUrl && !f.s3Key) ? (
+                        <span
+                          style={{
+                            padding: '4px 8px',
+                            borderRadius: 8,
+                            backgroundColor: '#E5E7EB',
+                            color: '#6B7280',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            flexShrink: 0,
+                          }}
+                        >
+                          File Deleted
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void downloadOrderOrAssetFile(f.fileUrl || f.s3Key, f.fileName, showToast)}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: '5px 9px',
+                            borderRadius: 8,
+                            border: 'none',
+                            backgroundColor: '#1C1D21',
+                            color: '#FFFFFF',
+                            fontSize: 11.5,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Download size={12} />
+                          <span>Download</span>
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>
